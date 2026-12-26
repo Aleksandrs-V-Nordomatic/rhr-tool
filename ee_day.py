@@ -36,6 +36,7 @@ import ee_fetch
 import ee_page
 import ee_scan
 import ee_targets
+import quiet_days
 
 try:
     import changes as changes_mod
@@ -123,9 +124,10 @@ def run(date, out_root, limit=None, keep=None, run_id=None, policy=None, watch=N
     # can break returns an empty list rather than an error: a renamed filter key is ignored
     # rather than refused, and the answer is then simply nothing that matches. Left unsaid it
     # becomes a green run, a complete day, an empty morning, and nothing to tell it from a
-    # holiday.
-    span = ee_targets.days(date_from, date_to)
-    discovery_failed = any(_working_day(d) for d in span) and not targets
+    # holiday. A holiday is told from it by asking the same search about an ordinary day.
+    working = [d for d in ee_targets.days(date_from, date_to) if _working_day(d)]
+    public_holiday = not targets and quiet_days.rested(working, lambda d: ee_targets.survey(d)["rows"])
+    discovery_failed = bool(working) and not targets and not public_holiday
 
     if keep:
         targets = [t for t in targets if t["kind"] in keep]
@@ -279,6 +281,7 @@ def run(date, out_root, limit=None, keep=None, run_id=None, policy=None, watch=N
               "country": "EE", "run_id": run_id,
               "written_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
               "complete": complete, "discovery_failed": discovery_failed,
+              "public_holiday": public_holiday,
               "discovery": discovery}
 
     changes = dict(common, **{
